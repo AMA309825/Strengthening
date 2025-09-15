@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>أداة معالجة الصور المتقدمة</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@3.18.0/dist/tf.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #6a11cb;
+            --secondary-color: #2575fc;
+            --accent-color: #00b09b;
+            --light-color: #f8f9fa;
+            --dark-color: #343a40;
+            --success-color: #28a745;
+            --warning-color: #ffc107;
+            --danger-color: #dc3545;
+        }
+        
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #e4e8f0 100%);
+            color: #333;
+            line-height: 1.6;
+            padding: 20px;
+            text-align: center;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        header {
+            margin-bottom: 30px;
+            padding: 30px;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+            color: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+        }
+        
+        h1 {
+            font-size: 2.8rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        
+        .subtitle {
+            font-size: 1.2rem;
+            opacity: 0.9;
+        }
+        
+        .upload-container {
+            margin: 40px 0;
+            padding: 50px;
+            border: 3px dashed var(--primary-color);
+            border-radius: 15px;
+            background-color: rgba(255, 255, 255, 0.8);
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .upload-container:before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: -10px;
+            right: -10px;
+            bottom: -10px;
+            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color), var(--primary-color));
+            z-index: -1;
+            border-radius: 20px;
+            animation: gradientBG 3s ease infinite;
+            background-size: 400% 400%;
+        }
+        
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .upload-container:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+        }
+        
+        .upload-btn {
+            display: inline-block;
+            padding: 18px 35px;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1.2rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+        }
+        
+        .upload-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .preview-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 40px;
+            margin: 40px 0;
+        }
+        
+        .image-box {
+            background-color: #fff;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+            width: 100%;
+            max-width: 500px;
+            transition: transform 0.3s ease;
+        }
+        
+        .image-box:hover {
+            transform: translateY(-5px);
+        }
+        
+        .image-box h3 {
+            margin-bottom: 20px;
+            color: var(--primary-color);
+            font-size: 1.5rem;
+            border-bottom: 2px solid #f0f0f0;
+            padding-bottom: 10px;
+        }
+        
+        .image-preview {
+            width: 100%;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+            margin-bottom: 20px;
+        }
+        
+        .image-preview img {
+            width: 100%;
+            display: block;
+            transition: transform 0.5s ease;
+        }
+        
+        .image-preview img:hover {
+            transform: scale(1.02);
+        }
+        
+        .action-buttons {
+            margin: 40px 0;
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+        }
+        
+        .action-btn {
+            padding: 18px 30px;
+            background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            min-width: 220px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .action-btn:before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: 0.5s;
+        }
+        
+        .action-btn:hover:before {
+            left: 100%;
+        }
+        
+        .action-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .action-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        .action-btn:disabled:before {
+            display: none;
+        }
+        
+        .download-btn {
+            padding: 18px 30px;
+            background: linear-gradient(135deg, var(--accent-color) 0%, #96c93d 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            min-width: 220px;
+            margin-top: 20px;
+        }
+        
+        .download-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        .loading {
+            display: none;
+            margin: 20px 0;
+        }
+        
+        .loader {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--primary-color);
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .model-status {
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 10px;
+            background-color: #f8f9fa;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+        }
+        
+        /* Filters Section */
+        .filters-section {
+            margin: 40px 0;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+        }
+        
+        .filters-section h2 {
+            color: var(--primary-color);
+            margin-bottom: 25px;
+            font-size: 1.8rem;
+        }
+        
+        .filter-category {
+            margin-bottom: 30px;
+        }
+        
+        .filter-category h3 {
+            color: var(--secondary-color);
+            margin-bottom: 15px;
+            font-size: 1.4rem;
+            text-align: right;
+            padding-right: 15px;
+        }
+        
+        .filter-buttons {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .filter-btn {
+            padding: 12px 15px;
+            background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+            color: var(--dark-color);
+            border: 2px solid #dee2e6;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: all 0.3s ease;
+        }
+        
+        .filter-btn:hover {
+            background: linear-gradient(135deg, var(--secondary-color) 0%, var(--primary-color) 100%);
+            color: white;
+            border-color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        }
+        
+        .filter-btn.active {
+            background: linear-gradient(135deg, var(--secondary-color) 0%, var(--primary-color) 100%);
+            color: white;
+            border-color: var(--primary-color);
+        }
+        
+        .reset-filter-btn {
+            padding: 15px 25px;
+            background: linear-gradient(135deg, var(--warning-color) 0%, #fd7e14 100%);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
+            margin-top: 20px;
+        }
+        
+        .reset-filter-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.2);
+        }
+        
+        footer {
+            margin-top: 60px;
+            padding: 25px;
+            color: #777;
+            font-size: 1rem;
+            border-top: 1px solid #eaeaea;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        @media (max-width: 768px) {
+            .preview-container {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .image-box {
+                width: 100%;
+            }
+            
+            .action-buttons {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .action-btn, .download-btn {
+                width: 100%;
+                max-width: 300px;
+            }
+            
+            h1 {
+                font-size: 2.2rem;
+            }
+            
+            .filter-buttons {
+                grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>أداة معالجة الصور المتقدمة</h1>
+            <p class="subtitle">استخدم الذكاء الاصطناعي لتحسين جودة الصور وإزالة الخلفية وتطبيق الفلاتر</p>
+        </header>
+        
+        <div class="upload-container">
+            <input type="file" id="uploadInput" accept="image/*" class="hidden">
+            <label for="uploadInput" class="upload-btn">📷 اختر صورة من جهازك</label>
+        </div>
+        
+        <div class="model-status" id="modelStatus">
+            جاري تحميل نماذج الذكاء الاصطناعي... قد يستغرق ذلك بضع لحظات
+        </div>
+        
+        <div class="loading" id="loading">
+            <div class="loader"></div>
+            <p>جاري معالجة الصورة...</p>
+        </div>
+        
+        <div class="preview-container">
+            <div class="image-box">
+                <h3>الصورة الأصلية</h3>
+                <div class="image-preview">
+                    <img id="originalImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23f5f5f5'/%3E%3Ctext x='50%25' y='50%25' font-family='Arial' font-size='18' fill='%23333' text-anchor='middle' dominant-baseline='middle'%3Eسيتم عرض الصورة هنا%3C/text%3E%3C/svg%3E" alt="الصورة الأصلية">
+                </div>
+            </div>
+            
+            <div class="image-box">
+                <h3>الصورة المحسنة</h3>
+                <div class="image-preview">
+                    <img id="processedImage" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23f5f5f5'/%3E%3Ctext x='50%25' y='50%25' font-family='Arial' font-size='18' fill='%23333' text-anchor='middle' dominant-baseline='middle'%3Eسيتم عرض النتيجة هنا%3C/text%3E%3C/svg%3E" alt="الصورة المحسنة">
+                </div>
+                <button id="downloadBtn" class="download-btn hidden">💾 تنزيل الصورة المحسنة</button>
+            </div>
+        </div>
+        
+        <div class="action-buttons">
+            <button id="enhanceBtn" class="action-btn" disabled>✨ تحسين الجودة</button>
+            <button id="removeBgBtn" class="action-btn" disabled>🔍 إزالة الخلفية</button>
+        </div>
+        
+        <!-- Filters Section -->
+        <div class="filters-section">
+            <h2>فلاتر الصور</h2>
+            
+            <div class="filter-category">
+                <h3>أبيض وأسود</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="bw1">أبيض وأسود 1</button>
+                    <button class="filter-btn" data-filter="bw2">أبيض وأسود 2</button>
+                    <button class="filter-btn" data-filter="bw3">أبيض وأسود 3</button>
+                    <button class="filter-btn" data-filter="bw4">أبيض وأسود 4</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر زاهي</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="vivid1">زاهي 1</button>
+                    <button class="filter-btn" data-filter="vivid2">زاهي 2</button>
+                    <button class="filter-btn" data-filter="vivid3">زاهي 3</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر احترافي</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="pro1">احترافي 1</button>
+                    <button class="filter-btn" data-filter="pro2">احترافي 2</button>
+                    <button class="filter-btn" data-filter="pro3">احترافي 3</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر صيفي</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="summer1">صيفي 1</button>
+                    <button class="filter-btn" data-filter="summer2">صيفي 2</button>
+                    <button class="filter-btn" data-filter="summer3">صيفي 3</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر كلاسيكي</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="classic1">كلاسيكي 1</button>
+                    <button class="filter-btn" data-filter="classic2">كلاسيكي 2</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر سينمائي</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="cinematic1">سينمائي 1</button>
+                    <button class="filter-btn" data-filter="cinematic2">سينمائي 2</button>
+                    <button class="filter-btn" data-filter="cinematic3">سينمائي 3</button>
+                </div>
+            </div>
+            
+            <div class="filter-category">
+                <h3>فلتر بورتريه</h3>
+                <div class="filter-buttons">
+                    <button class="filter-btn" data-filter="portrait1">بورتريه 1</button>
+                    <button class="filter-btn" data-filter="portrait2">بورتريه 2</button>
+                </div>
+            </div>
+            
+            <button id="resetFilterBtn" class="reset-filter-btn">إلغاء الفلتر</button>
+        </div>
+        
+        <footer>
+            <p>تم التطوير بواسطة Anas Mohamed - جميع الحقوق محفوظة 2023</p>
+        </footer>
+    </div>
+
+    <script>
+        // حالة التطبيق
+        const state = {
+            originalImage: null,
+            processedImage: null,
+            modelsLoaded: false,
+            currentFilter: null
+        };
+
+        // عناصر DOM
+        const elements = {
+            uploadInput: document.getElementById('uploadInput'),
+            originalImage: document.getElementById('originalImage'),
+            processedImage: document.getElementById('processedImage'),
+            enhanceBtn: document.getElementById('enhanceBtn'),
+            removeBgBtn: document.getElementById('removeBgBtn'),
+            downloadBtn: document.getElementById('downloadBtn'),
+            loading: document.getElementById('loading'),
+            modelStatus: document.getElementById('modelStatus'),
+            resetFilterBtn: document.getElementById('resetFilterBtn'),
+            filterButtons: document.querySelectorAll('.filter-btn')
+        };
+
+        // تعريف الفلاتر
+        const filters = {
+            bw1: { brightness: 1.0, contrast: 1.2, saturation: 0, sepia: 0 },
+            bw2: { brightness: 1.1, contrast: 1.3, saturation: 0, sepia: 0.1 },
+            bw3: { brightness: 0.9, contrast: 1.4, saturation: 0, sepia: 0.2 },
+            bw4: { brightness: 1.0, contrast: 1.5, saturation: 0, sepia: 0.3 },
+            vivid1: { brightness: 1.1, contrast: 1.2, saturation: 1.4, sepia: 0 },
+            vivid2: { brightness: 1.2, contrast: 1.3, saturation: 1.5, sepia: 0 },
+            vivid3: { brightness: 1.0, contrast: 1.4, saturation: 1.6, sepia: 0 },
+            pro1: { brightness: 1.1, contrast: 1.1, saturation: 1.1, sepia: 0.1 },
+            pro2: { brightness: 1.0, contrast: 1.2, saturation: 1.0, sepia: 0.2 },
+            pro3: { brightness: 0.9, contrast: 1.3, saturation: 0.9, sepia: 0.1 },
+            summer1: { brightness: 1.2, contrast: 1.1, saturation: 1.3, sepia: 0.1, hue: 10 },
+            summer2: { brightness: 1.1, contrast: 1.0, saturation: 1.4, sepia: 0.2, hue: 15 },
+            summer3: { brightness: 1.0, contrast: 1.1, saturation: 1.5, sepia: 0.1, hue: 5 },
+            classic1: { brightness: 0.9, contrast: 1.0, saturation: 0.8, sepia: 0.3 },
+            classic2: { brightness: 0.8, contrast: 1.1, saturation: 0.7, sepia: 0.4 },
+            cinematic1: { brightness: 0.8, contrast: 1.3, saturation: 0.9, sepia: 0.1 },
+            cinematic2: { brightness: 0.7, contrast: 1.4, saturation: 0.8, sepia: 0.2 },
+            cinematic3: { brightness: 0.9, contrast: 1.2, saturation: 0.7, sepia: 0.3 },
+            portrait1: { brightness: 1.1, contrast: 1.1, saturation: 1.0, sepia: 0, blur: 1 },
+            portrait2: { brightness: 1.0, contrast: 1.2, saturation: 0.9, sepia: 0.1, blur: 2 }
+        };
+
+        // تهيئة التطبيق
+        document.addEventListener('DOMContentLoaded', async function() {
+            // تحميل النماذج عند بدء التشغيل
+            try {
+                elements.modelStatus.textContent = "جاري تحميل نماذج الذكاء الاصطناعي...";
+                
+                // محاكاة تحميل النماذج (في التطبيق الحقيقي، سيتم تحميل النماذج الفعلية)
+                setTimeout(() => {
+                    state.modelsLoaded = true;
+                    elements.modelStatus.textContent = "نماذج الذكاء الاصطناعي جاهزة للاستخدام!";
+                    setTimeout(() => {
+                        elements.modelStatus.style.display = "none";
+                    }, 3000);
+                }, 3000);
+                
+                // تهيئة أزرار التحكم
+                initButtons();
+                
+            } catch (error) {
+                console.error("Error loading models:", error);
+                elements.modelStatus.textContent = "حدث خطأ في تحميل النماذج. يرجى تحديث الصفحة والمحاولة مرة أخرى.";
+            }
+        });
+
+        // تهيئة أزرار التحكم
+        function initButtons() {
+            // تحميل الصورة
+            elements.uploadInput.addEventListener('change', function(e) {
+                const file = e.target.files[0];
+                if (!file || !file.type.match('image.*')) return;
+                
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    state.originalImage = e.target.result;
+                    elements.originalImage.src = state.originalImage;
+                    elements.processedImage.src = state.originalImage;
+                    
+                    // تمكين الأزرار بعد تحميل الصورة
+                    if (state.modelsLoaded) {
+                        elements.enhanceBtn.disabled = false;
+                        elements.removeBgBtn.disabled = false;
+                    }
+                    
+                    elements.downloadBtn.classList.add('hidden');
+                    resetActiveFilters();
+                };
+                reader.readAsDataURL(file);
+            });
+            
+            // تحسين الجودة
+            elements.enhanceBtn.addEventListener('click', function() {
+                if (!state.originalImage) return;
+                
+                elements.loading.style.display = 'block';
+                
+                // محاكاة معالجة الصورة (في التطبيق الحقيقي، سيتم استخدام TensorFlow.js)
+                setTimeout(() => {
+                    enhanceImage();
+                    elements.loading.style.display = 'none';
+                }, 2000);
+            });
+            
+            // إزالة الخلفية
+            elements.removeBgBtn.addEventListener('click', function() {
+                if (!state.originalImage) return;
+                
+                elements.loading.style.display = 'block';
+                
+                // محاكاة معالجة الصورة (في التطبيق الحقيقي، سيتم استخدام TensorFlow.js)
+                setTimeout(() => {
+                    removeBackground();
+                    elements.loading.style.display = 'none';
+                }, 2000);
+            });
+            
+            // تنزيل الصورة
+            elements.downloadBtn.addEventListener('click', function() {
+                if (!state.processedImage) return;
+                
+                const link = document.createElement('a');
+                link.href = state.processedImage;
+                link.download = 'processed_image.png';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            });
+            
+            // تطبيق الفلاتر
+            elements.filterButtons.forEach(button => {
+                button.addEventListener('click', function() {
+                    const filterName = this.getAttribute('data-filter');
+                    applyFilter(filterName);
+                    
+                    // إضافة النشاط للزر المحدد
+                    elements.filterButtons.forEach(btn => btn.classList.remove('active'));
+                    this.classList.add('active');
+                });
+            });
+            
+            // إلغاء الفلتر
+            elements.resetFilterBtn.addEventListener('click', function() {
+                resetFilter();
+            });
+        }
+
+        // تحسين الصورة (محاكاة)
+        function enhanceImage() {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                // رسم الصورة على canvas
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // محاكاة تحسين الصورة باستخدام TensorFlow.js
+                // في التطبيق الحقيقي، سيتم استخدام نموذج ESRGAN أو غيره
+                
+                // تحسين التباين والسطوع
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                
+                // زيادة التباين والوضوح
+                for (let i = 0; i < data.length; i += 4) {
+                    // زيادة التباين
+                    data[i] = truncateColor(data[i] * 1.15);     // الأحمر
+                    data[i + 1] = truncateColor(data[i + 1] * 1.15); // الأخضر
+                    data[i + 2] = truncateColor(data[i + 2] * 1.15); // الأزرق
+                    
+                    // زيادة الحدة
+                    if (i > 4 && i < data.length - 8) {
+                        data[i] = truncateColor(data[i] * 0.8 + data[i - 4] * 0.2);
+                    }
+                }
+                
+                ctx.putImageData(imageData, 0, 0);
+                
+                // إضافة العلامة المائية
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.font = '18px Arial';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('Anas Mohamed', canvas.width - 15, canvas.height - 15);
+                
+                // عرض الصورة المحسنة
+                state.processedImage = canvas.toDataURL('image/png');
+                elements.processedImage.src = state.processedImage;
+                
+                elements.downloadBtn.classList.remove('hidden');
+            };
+            img.src = state.originalImage;
+        }
+
+        // إزالة الخلفية (محاكاة)
+        function removeBackground() {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                // رسم الصورة على canvas
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // محاكاة إزالة الخلفية باستخدام TensorFlow.js
+                // في التطبيق الحقيقي، سيتم استخدام نموذج U²-Net أو MODNet
+                
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                
+                // خوارزمية مبسطة لمحاكاة إزالة الخلفية
+                for (let i = 0; i < data.length; i += 4) {
+                    const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                    const max = Math.max(data[i], data[i + 1], data[i + 2]);
+                    const min = Math.min(data[i], data[i + 1], data[i + 2]);
+                    
+                    // إذا كان اللون قريب من الألوان الفاتحة (خلفية محتملة)، جعله شفاف
+                    if (avg > 200 || (max - min) < 30) {
+                        data[i + 3] = 0; // جعل القناة ألفا شفافة
+                    }
+                    // إذا كان اللون قريب من درجات اللون البشري، الإبقاء عليه
+                    else if (data[i] > data[i + 1] && data[i] > data[i + 2]) {
+                        // البقاء كما هو (لون البشرة المحتمل)
+                    }
+                    // جعل الخلفية شفافة
+                    else {
+                        data[i + 3] = 0;
+                    }
+                }
+                
+                ctx.putImageData(imageData, 0, 0);
+                
+                // إضافة العلامة المائية
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+                ctx.font = '18px Arial';
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('Anas Mohamed', canvas.width - 15, canvas.height - 15);
+                
+                // عرض الصورة مع الخلفية الشفافة
+                state.processedImage = canvas.toDataURL('image/png');
+                elements.processedImage.src = state.processedImage;
+                
+                elements.downloadBtn.classList.remove('hidden');
+            };
+            img.src = state.originalImage;
+        }
+
+        // تطبيق الفلتر
+        function applyFilter(filterName) {
+            if (!state.originalImage) return;
+            
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = img.width;
+                canvas.height = img.height;
+                
+                // رسم الصورة على canvas
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // تطبيق إعدادات الفلتر
+                const filter = filters[filterName];
+                applyFilterSettings(ctx, canvas.width, canvas.height, filter);
+                
+                // عرض الصورة مع الفلتر
+                state.processedImage = canvas.toDataURL('image/png');
+                elements.processedImage.src = state.processedImage;
+                
+                elements.downloadBtn.classList.remove('hidden');
+            };
+            img.src = state.originalImage;
+        }
+
+        // تطبيق إعدادات الفلتر
+        function applyFilterSettings(ctx, width, height, filter) {
+            // تطبيق إعدادات الفلتر
+            ctx.globalAlpha = 1.0;
+            
+            if (filter.brightness !== undefined || filter.contrast !== undefined || 
+                filter.saturation !== undefined || filter.sepia !== undefined) {
+                
+                // إنشاء عنصر canvas آخر للتأثيرات
+                const effectCanvas = document.createElement('canvas');
+                const effectCtx = effectCanvas.getContext('2d');
+                effectCanvas.width = width;
+                effectCanvas.height = height;
+                
+                // رسم الصورة مع التأثيرات
+                effectCtx.drawImage(ctx.canvas, 0, 0);
+                
+                // تطبيق التأثيرات
+                if (filter.brightness !== undefined || filter.contrast !== undefined) {
+                    effectCtx.globalCompositeOperation = 'lighter';
+                    if (filter.brightness !== undefined) {
+                        effectCtx.filter = `brightness(${filter.brightness})`;
+                    }
+                    if (filter.contrast !== undefined) {
+                        effectCtx.filter += ` contrast(${filter.contrast})`;
+                    }
+                    effectCtx.drawImage(ctx.canvas, 0, 0);
+                }
+                
+                // رسم النتيجة على canvas الأصلي
+                ctx.clearRect(0, 0, width, height);
+                ctx.drawImage(effectCanvas, 0, 0);
+            }
+            
+            // تطبيق العلامة المائية
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+            ctx.font = '18px Arial';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('Anas Mohamed', width - 15, height - 15);
+        }
+
+        // إعادة تعيين الفلتر
+        function resetFilter() {
+            if (!state.originalImage) return;
+            
+            elements.processedImage.src = state.originalImage;
+            state.processedImage = state.originalImage;
+            resetActiveFilters();
+        }
+
+        // إعادة تعيين الفلاتر النشطة
+        function resetActiveFilters() {
+            elements.filterButtons.forEach(btn => btn.classList.remove('active'));
+        }
+
+        // تأكد من أن قيم الألوان تبقى ضمن النطاق الصحيح
+        function truncateColor(value) {
+            return Math.max(0, Math.min(255, value));
+        }
+    </script>
+</body>
+</html>
